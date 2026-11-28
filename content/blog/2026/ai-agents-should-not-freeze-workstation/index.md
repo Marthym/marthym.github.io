@@ -3,26 +3,26 @@ title: Votre agent IA ne devrait pas pouvoir faire planter votre PC
 date: 2026-11-28
 summary: |
     Codex CLI sature votre RAM et fait planter votre PC ? Limitez les ressources de vos agents IA sous Linux avec systemd et cgroups v2, sans Docker.
-categories: [management]
-tags: [free, humeur, Oqee, dette, freebox]
-#image: featured-la-dette-technique-c-est-oqee.webp
+categories: [linux, development]
+tags: [ia, codex, systemd, linux]
+image: featured-ia-agents-dont-freeze-your-pc-fr.webp
 toc: true
 comment: /s/24yu53/la_dette_technique_cest_oqee
 # alias:
 #   - /2021/server-sent-event-vs-websocket-avec-spring-webflux/
 ---
 
-Codex CLI, Claude Code et les agents IA de code peuvent rapidement saturer la RAM et le CPU de votre ordinateur, jusqu'à provoquer un freeze complet du système. À travers un retour d'expérience sous Linux, découvrez comment limiter efficacement leurs ressources avec `systemd` et les `cgroups v2`, en incluant les processus enfants et les serveurs MCP. Une solution native, indépendante du modèle, sans Docker, sans instructions supplémentaires et sans surcoût direct en tokens.
+Codex CLI, Claude Code et les agents IA de code peuvent rapidement saturer la RAM et le CPU de votre ordinateur, jusqu'à provoquer un freeze complet du système. À travers un retour d'expérience sous Linux, découvrez comment limiter efficacement leur consommation avec `systemd` et les `cgroups v2`, en incluant les processus enfants et les serveurs MCP. Une solution native, indépendante du modèle, sans Docker, sans instructions supplémentaires et sans surcoût direct en tokens.
 
 <!--more-->
 
 ## Quand l'IA prend un peu la confiance
 
-C'est la première fois que je parle d'IA ici. En tant que développeur de carrière, j'ai toujours eu un peu de mal à accepter l'IA. Mais force est de constater que depuis un an, les progrès faits par les agents de code s'imposent face au développement manuel. Bref... j'utilise l'IA, et Codex en particulier, en direct sur ma machine (perso, je précise), pas dans un conteneur Docker ou autre.
+C'est la première fois que je parle d'IA ici. En tant que développeur de carrière, j'ai toujours eu un peu de mal à accepter l'IA. Mais force est de constater que depuis un an, les progrès faits par les agents de code s'imposent face au développement manuel. Bref... j'utilise l'IA, et Codex en particulier, en direct sur ma machine (perso, je précise), pas dans un conteneur Docker ou autre jail.
 
 Je m'en sers comme tout le monde pour développer des outils et des applications de toutes sortes, et en ce moment pour faire le site d'e-commerce de la société d'un ami.
 
-Le site est en full JavaScript avec un serveur Node.js, du SSR et toute l'usine. C'est top de cadrer les tâches pour Codex qui les enchaîne à un rythme effréné. Le truc avance à fond. J'ai fait plus en 3 mois que je n'aurais fait en un an. La dernière fonctionnalité en date est le scrolling continu sur les listes d'articles. Vous voyez venir le truc ? Codex, dans son immense professionnalisme, a testé ce qui se passerait si un utilisateur allait à la page 1000 directement, avant d'avoir implémenté le VirtualScroll.
+Le site est en full JavaScript avec un serveur Node.js, du SSR et toute l'usine. C'est top de cadrer les tâches pour Codex qui les enchaîne à un rythme effréné. Le truc avance à fond. J'ai fait plus en 3 mois que je n'aurais fait en un an. La dernière fonctionnalité en date est le scrolling continu sur les listes d'articles. Codex, dans son immense professionnalisme, a testé ce qui se passerait si un utilisateur allait à la page 1000 directement, avant d'avoir implémenté le VirtualScroll.
 
 Le PC se met en PLS. Tout freeze, impossible de tuer le moindre processus. Obligé de redémarrer pour reprendre la main.
 
@@ -34,7 +34,7 @@ Codex modifie le code, lance les tests et ouvre le navigateur avec mes permissio
 
 ### Et le bac à sable alors ?
 
-Les agents opèrent normalement dans une sandbox, une zone dans laquelle ils sont un minimum contraints pour éviter les gros dérapages. La sandbox limite les actions, les commandes et les lectures/écritures de données en dehors du répertoire de lancement de l'agent.
+Les agents opèrent normalement dans une sandbox, une zone dans laquelle ils sont un minimum contraint pour éviter les gros dérapages. La sandbox limite les actions, les commandes et les lectures/écritures de données en dehors du répertoire de lancement de l'agent.
 
 Dans les faits, les agents ne font que peu de cas de la sandbox. La consigne que vous donnez à l'agent et la quantité de skills et de fichiers `AGENTS.md` font qu'il finit toujours par trouver une « interprétation » d'une consigne qui l'autorise à sortir de sa sandbox. En plus de ça, la sandbox ne limite pas les agents dans leur usage des ressources, et même si les agents se contraignaient strictement à la sandbox, **cela ne limiterait pas le problème de freeze**.
 
@@ -46,12 +46,14 @@ Avec Codex, j'ai créé une skill, `resource-guard`, qui lui demande de passer p
 
 Une petite modif du fichier `AGENTS.md` pour lui donner la consigne de toujours utiliser `resource-guard` pour lancer les tests, et voilà.
 
-Codex passe bien par le script, et Netflix ne freeze plus quand il lance les tests. Au bout d'une semaine, j'ai quand même l'impression de consommer plus de tokens. Difficile de dire si la skill y est pour quelque chose. J'ai fini par ouvrir le script.
+Codex passe bien par le script, et Netflix ne freeze plus quand il lance les tests. 
+
+Au bout d'une semaine, j'ai quand même l'impression de consommer plus de tokens. Difficile de dire si la skill y est pour quelque chose, mais dans le doute, j'ai commencé à creuser ce que fait le script. J'ai fini par ouvrir le script.
 
 > Là, vous vous dites « Roh, le nul, il a même pas regardé ce que l'IA lui a généré ! »
 > Ben ouais, la flemme et l'assistanat, ça arrive vite. Après, je choisis mes batailles aussi et, sur ce coup, je n'avais pas de temps à perdre.
 
-Sous le capot, il utilisait déjà `systemd` et les cgroups v2.
+Sous le capot, il utilisait déjà `systemd` et les `cgroups v2`.
 
 ## Systemd et cgroups v2 : utiliser les mécanismes natifs de Linux
 
