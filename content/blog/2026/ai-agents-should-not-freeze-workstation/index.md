@@ -22,19 +22,15 @@ C'est la première fois que je parle d'IA ici. En tant que développeur de carri
 
 Je m'en sers comme tout le monde pour développer des outils et des applications de toutes sortes, et en ce moment pour faire le site d'e-commerce de la société d'un ami.
 
-Le site est en full JavaScript avec un serveur Node.js, du SSR et toute l'usine. C'est top de cadrer les tâches pour Codex, qui les enchaîne à un rythme effréné. Le truc avance à fond. J'ai fait plus en 3 mois que je n'aurais fait en un an. La dernière fonctionnalité en date est le scrolling continu sur les listes d'articles. Vous voyez venir le truc ? Codex, dans son immense professionnalisme, a testé ce qui se passerait si un utilisateur allait à la page 1000 directement, avant d'avoir implémenté le VirtualScroll.
+Le site est en full JavaScript avec un serveur Node.js, du SSR et toute l'usine. C'est top de cadrer les tâches pour Codex qui les enchaîne à un rythme effréné. Le truc avance à fond. J'ai fait plus en 3 mois que je n'aurais fait en un an. La dernière fonctionnalité en date est le scrolling continu sur les listes d'articles. Vous voyez venir le truc ? Codex, dans son immense professionnalisme, a testé ce qui se passerait si un utilisateur allait à la page 1000 directement, avant d'avoir implémenté le VirtualScroll.
 
-Ce qui se passe, c'est que **le PC se met en PLS et freeze au point qu'il est même impossible de kill des process**. Obligé de redémarrer le PC pour reprendre la main.
+Le PC se met en PLS. Tout freeze, impossible de tuer le moindre processus. Obligé de redémarrer pour reprendre la main.
 
 Cette aventure s'est reproduite la semaine suivante avec une autre fonctionnalité. J'ai alors commencé à chercher un moyen de protéger mon système de ces dérives.
 
 ## Comment on en arrive là
 
-Un agent comme Codex qui s'exécute en local et en direct sur votre machine se substitue plus ou moins à vous pour les tâches de développement. Il fait tout ce que vous pourriez faire pour accomplir une tâche, et il le fait avec vos permissions et en votre nom. Il va donc modifier le code, mais il va aussi lancer les tests unitaires, les tests d'intégration... Il va aussi faire les tests « manuels », lancer l'application et chercher à voir ce que ça donne. Et il fait tout ça avec une certaine inventivité, plus précisément avec toute l'inventivité d'Internet. Mais contrairement à vous, il ne réfléchit pas. Il ne fait qu'établir des statistiques sur les approches les plus probables qu'il a trouvées durant son apprentissage.
-
-En réalité, c'est bien plus complexe que ça, mais on s'en fout. Il faut juste comprendre qu'il ne réfléchit pas et qu'il n'a pas 20 ans d'expérience. Il a juste toute la connaissance du monde, mais pas le recul pour l'utiliser. Il ne sait donc pas que s'il essaye d'afficher 10 000 produits sur une page Internet, le navigateur explose. C'est juste le truc le plus probable statistiquement à faire après avoir fait un dev front.
-
-Donc un agent lancé va se permettre de lancer en tâche de fond une grande quantité de processus, que ce soit pour les serveurs MCP, les builds, les navigateurs ou les sous-agents, qui eux aussi lancent des process à leur tour. Et si on n'y fait pas attention, tout ce petit monde va gentiment saturer votre PC jusqu'à la paralysie.
+Codex modifie le code, lance les tests et ouvre le navigateur avec mes permissions. Pour vérifier le scrolling continu, il a essayé d'afficher 10 000 produits d'un coup. Ajoutez les builds, les serveurs MCP et les sous-agents qui lancent leurs propres processus, et tout ce petit monde peut vite mettre le PC à genoux.
 
 ### Et le bac à sable alors ?
 
@@ -46,22 +42,18 @@ Dans les faits, les agents ne font que peu de cas de la sandbox. La consigne que
 
 Après le deuxième freeze et le redémarrage de mon PC, j'ai donc commencé à chercher une solution à ce problème de ressources. Et en bon utilisateur d'IA que je suis, j'ai demandé à ChatGPT s'il n'y avait pas moyen de limiter l'usage des ressources par l'agent. Je pense que je n'ai pas été très bon sur le prompt et, quand il m'a proposé une skill pour expliquer aux agents de ne pas éclater mon système, j'ai dit « super ».
 
-Codex et moi avons donc commencé à créer une skill `resource-guard` qui explique qu'il ne faut pas consommer trop et comment ne pas consommer trop. La skill contenait un script que les agents pouvaient utiliser pour wrapper le lancement des tests et des sous-processus et qui limitait les ressources disponibles pour les commandes wrappées.
+Avec Codex, j'ai créé une skill, `resource-guard`, qui lui demande de passer par un script pour lancer les tests et les sous-processus. Le script limite les ressources des commandes qu'il lance.
 
 Une petite modif du fichier `AGENTS.md` pour lui donner la consigne de toujours utiliser `resource-guard` pour lancer les tests, et voilà.
 
-Je teste ça sur les premières fonctionnalités. Je vois qu'il utilise le script et que mon **PC arrête de freezer** les vidéos Netflix quand Codex lance les tests. C'est cool, tout fonctionne.
-
-Mais après une semaine d'utilisation, j'ai l'impression que la consommation de tokens a augmenté. La conso de tokens, ce n'est pas une science exacte, mais certains écarts restent très visibles. Je ne sais pas si cela vient de cette nouvelle skill, mais ça me fait me poser la question. Est-ce que cette solution est la bonne ?
-
-## Systemd et cgroups v2 : utiliser les mécanismes natifs de Linux
-
-J'ai fini par regarder ce que fait le script wrapper de process présent dans la skill.
+Codex passe bien par le script, et Netflix ne freeze plus quand il lance les tests. Au bout d'une semaine, j'ai quand même l'impression de consommer plus de tokens. Difficile de dire si la skill y est pour quelque chose. J'ai fini par ouvrir le script.
 
 > Là, vous vous dites « Roh, le nul, il a même pas regardé ce que l'IA lui a généré ! »
 > Ben ouais, la flemme et l'assistanat, ça arrive vite. Après, je choisis mes batailles aussi et, sur ce coup, je n'avais pas de temps à perdre.
 
-Je vois qu'il utilise systemd et les cgroups v2.
+Sous le capot, il utilisait déjà `systemd` et les cgroups v2.
+
+## Systemd et cgroups v2 : utiliser les mécanismes natifs de Linux
 
 Systemd est le gestionnaire de système et de services utilisé par la majorité des distributions Linux modernes. Au-delà du démarrage du système, il permet de superviser les processus et de contrôler les ressources qui leur sont allouées. Pour cela, il s'appuie notamment sur les [cgroups v2 (Control Groups)](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html?utm_source=chatgpt.com), un mécanisme natif du noyau Linux permettant de regrouper des processus et de limiter leur consommation de mémoire, de CPU ou encore leurs accès disque.
 
@@ -153,8 +145,4 @@ Cette approche vient aussi avec quelques contraintes. Selon les restrictions que
 
 ## Conclusion
 
-Ce qu'il faut retenir, c'est qu'un agent n'a pas de limite, ni en termes de ressources ni en termes de solutions pour les consommer. On peut lui demander de s'autolimiter via une skill ou un fichier `AGENTS.md`, mais le résultat n'est pas garanti. Le mieux est de demander au système de lui imposer ces limites.
-
-Les cgroups v2 et les slices sont une façon de le faire. Cela permet de limiter les ressources de l'agent. Mais ce n'est pas une solution de cloisonnement.
-
-Cette approche fonctionne avec les systèmes Linux basés sur systemd, quel que soit l'agent. Que ce soit Claude Code, Codex, Gemini ou un autre, le fonctionnement est identique. Seul l'alias changera.
+Je laisse désormais `systemd` imposer les limites de ressources. Sur une machine Linux qui utilise `systemd`, je peux reprendre le même principe pour Claude Code ou Gemini.
